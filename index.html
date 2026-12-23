@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>6x6 Sudoku</title>
+<style>
+  body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    background-color: #f8f9fa;
+    color: #333;
+  }
+  #level-info {
+    font-size: 20px;
+    font-weight: bold;
+    margin-bottom: 15px;
+    color: #495057;
+  }
+  #grid {
+    display: grid;
+    grid-template-columns: repeat(6, 55px);
+    grid-template-rows: repeat(6, 55px);
+    gap: 4px;
+    background-color: #dee2e6;
+    padding: 6px;
+    border-radius: 8px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+  }
+  .cell {
+    width: 55px;
+    height: 55px;
+    background-color: #fff;
+    border-radius: 4px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    transition: background-color 0.3s ease, transform 0.1s ease;
+  }
+  .cell:hover {
+    background-color: #e9ecef;
+  }
+  .cell.prefilled {
+    background-color: #e2e3e5;
+    font-weight: bold;
+    color: #495057;
+  }
+  .cell input {
+    width: 100%;
+    height: 100%;
+    border: none;
+    text-align: center;
+    font-size: 20px;
+    font-weight: bold;
+    outline: none;
+    background: transparent;
+    color: #333;
+    transition: color 0.1s ease;
+  }
+  .cell.prefilled input {
+    color: #212529;
+  }
+  .cell input:focus {
+    transform: scale(1.05);
+  }
+  .cell.valid {
+    background-color: #d4edda;
+  }
+  .cell.invalid {
+    background-color: #f8d7da;
+  }
+  .cell.flash-complete {
+    animation: flashGreen 0.8s ease-out;
+  }
+  @keyframes flashGreen {
+    0% { background-color: #d4edda; }
+    100% { background-color: #fff; }
+  }
+  #controls {
+    margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  #timer {
+    font-size: 18px;
+    font-weight: bold;
+    color: #495057;
+  }
+  #hint-btn {
+    padding: 10px 20px;
+    font-size: 16px;
+    font-weight: bold;
+    color: #fff;
+    background-color: #007bff;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    transition: background-color 0.2s;
+  }
+  #hint-btn:hover {
+    background-color: #0056b3;
+  }
+  #hint-btn:active {
+    transform: scale(0.98);
+  }
+</style>
+</head>
+<body>
+
+  <div id="level-info">Level 1</div>
+  <div id="grid"></div>
+  
+  <div id="controls">
+    <div id="timer">Time: 0s</div>
+    <button id="hint-btn">Get Hint</button>
+  </div>
+
+  <script>
+    const grid = document.getElementById('grid');
+    const timerElement = document.getElementById('timer');
+    const hintBtn = document.getElementById('hint-btn');
+    const levelInfo = document.getElementById('level-info');
+    
+    let seconds = 0;
+    let timerInterval;
+    let currentLevel = 0;
+
+    const levels = [
+      {
+        solution: [
+          [1, 2, 3, 4, 5, 6],
+          [4, 5, 6, 1, 2, 3],
+          [2, 3, 1, 5, 6, 4],
+          [5, 6, 4, 3, 1, 2],
+          [3, 4, 2, 6, 1, 5],
+          [6, 1, 5, 2, 3, 4]
+        ],
+        board: [
+          [1, 0, 0, 0, 0, 6],
+          [0, 5, 0, 0, 2, 0],
+          [2, 0, 0, 0, 0, 0],
+          [0, 0, 0, 3, 0, 2],
+          [0, 0, 2, 0, 1, 0],
+          [0, 1, 0, 0, 0, 0]
+        ]
+      },
+      {
+        solution: [
+          [6, 5, 4, 3, 2, 1],
+          [1, 2, 3, 4, 5, 6],
+          [3, 4, 5, 6, 1, 2],
+          [2, 1, 6, 5, 4, 3],
+          [5, 6, 1, 2, 3, 4],
+          [4, 3, 2, 1, 6, 5]
+        ],
+        board: [
+          [6, 0, 0, 0, 2, 0],
+          [0, 0, 0, 4, 0, 6],
+          [3, 0, 5, 0, 0, 0],
+          [0, 0, 0, 0, 4, 0],
+          [0, 6, 0, 2, 0, 0],
+          [4, 0, 0, 0, 0, 5]
+        ]
+      }
+    ];
+
+    function startTimer() {
+      clearInterval(timerInterval);
+      seconds = 0;
+      timerElement.innerText = 'Time: 0s';
+      timerInterval = setInterval(() => {
+        seconds++;
+        timerElement.innerText = 'Time: ' + seconds + 's';
+      }, 1000);
+    }
+
+    function loadLevel(levelIndex) {
+      currentLevel = levelIndex;
+      levelInfo.innerText = 'Level ' + (currentLevel + 1);
+      startTimer();
+      createGrid();
+    }
+
+    function createGrid() {
+      grid.innerHTML = '';
+      const currentBoard = levels[currentLevel].board;
+      
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) {
+          const cell = document.createElement('div');
+          cell.classList.add('cell');
+          const value = currentBoard[r][c];
+
+          const input = document.createElement('input');
+          input.type = 'number';
+          input.min = 1;
+          input.max = 6;
+          input.dataset.row = r;
+          input.dataset.col = c;
+
+          if (value !== 0) {
+            input.value = value;
+            input.readOnly = true;
+            cell.classList.add('prefilled');
+          } else {
+            input.addEventListener('input', (e) => {
+              validateCell(e.target);
+            });
+          }
+
+          cell.appendChild(input);
+          grid.appendChild(cell);
+        }
+      }
+    }
+
+    function validateCell(input) {
+      const r = parseInt(input.dataset.row);
+      const c = parseInt(input.dataset.col);
+      const value = parseInt(input.value);
+      const currentSolution = levels[currentLevel].solution;
+
+      if (!value) {
+        input.parentElement.classList.remove('valid', 'invalid');
+        return;
+      }
+
+      if (value === currentSolution[r][c]) {
+        input.parentElement.classList.add('valid');
+        input.parentElement.classList.remove('invalid');
+      } else {
+        input.parentElement.classList.remove('valid');
+        input.parentElement.classList.add('invalid');
+      }
+      
+      checkSetCompletion(r, c);
+      checkGameWin();
+    }
+
+    function checkSetCompletion(r, c) {
+      const currentSolution = levels[currentLevel].solution;
+      const cells = document.querySelectorAll('.cell');
+
+      let rowComplete = true;
+      const rowCells = [];
+      for (let col = 0; col < 6; col++) {
+        const cell = cells[r * 6 + col];
+        const input = cell.querySelector('input');
+        if (parseInt(input.value) !== currentSolution[r][col]) {
+          rowComplete = false;
+        }
+        rowCells.push(cell);
+      }
+      if (rowComplete) triggerFlash(rowCells);
+
+      let colComplete = true;
+      const colCells = [];
+      for (let row = 0; row < 6; row++) {
+        const cell = cells[row * 6 + c];
+        const input = cell.querySelector('input');
+        if (parseInt(input.value) !== currentSolution[row][c]) {
+          colComplete = false;
+        }
+        colCells.push(cell);
+      }
+      if (colComplete) triggerFlash(colCells);
+
+      const boxRowStart = Math.floor(r / 2) * 2;
+      const boxColStart = Math.floor(c / 3) * 3;
+      let boxComplete = true;
+      const boxCells = [];
+      for (let br = boxRowStart; br < boxRowStart + 2; br++) {
+        for (let bc = boxColStart; bc < boxColStart + 3; bc++) {
+          const cell = cells[br * 6 + bc];
+          const input = cell.querySelector('input');
+          if (parseInt(input.value) !== currentSolution[br][bc]) {
+            boxComplete = false;
+          }
+          boxCells.push(cell);
+        }
+      }
+      if (boxComplete) triggerFlash(boxCells);
+    }
+
+    function triggerFlash(cellList) {
+      cellList.forEach(cell => {
+        cell.classList.remove('flash-complete');
+        void cell.offsetWidth;
+        cell.classList.add('flash-complete');
+      });
+    }
+
+    function giveHint() {
+      const emptyCells = [];
+      const inputs = document.querySelectorAll('#grid input');
+
+      inputs.forEach(input => {
+        if (!input.readOnly && !input.value) {
+          emptyCells.push(input);
+        }
+      });
+
+      if (emptyCells.length === 0) return;
+
+      const randomInput = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+      const r = parseInt(randomInput.dataset.row);
+      const c = parseInt(randomInput.dataset.col);
+      const currentSolution = levels[currentLevel].solution;
+
+      randomInput.value = currentSolution[r][c];
+      validateCell(randomInput);
+    }
+
+    function checkGameWin() {
+      const inputs = document.querySelectorAll('#grid input');
+      const currentSolution = levels[currentLevel].solution;
+
+      for (const input of inputs) {
+        const r = parseInt(input.dataset.row);
+        const c = parseInt(input.dataset.col);
+        const value = parseInt(input.value);
+        if (value !== currentSolution[r][c]) {
+          return;
+        }
+      }
+
+      clearInterval(timerInterval);
+
+      setTimeout(() => {
+        if (currentLevel < levels.length - 1) {
+          alert('Level complete! Moving to next level.');
+          loadLevel(currentLevel + 1);
+        } else {
+          alert('Congratulations! You completed all levels!');
+        }
+      }, 300);
+    }
+
+    hintBtn.addEventListener('click', giveHint);
+
+    loadLevel(0);
+  </script>
+
+</body>
+</html>
